@@ -1,3 +1,5 @@
 .DS_Store
 experiments/__pycache__/_common.cpython-312.pyc
 /nlfield/__pycache__
+/nlfield.egg-info
+/.idea

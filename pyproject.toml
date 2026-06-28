@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nlfield"
+version = "1.0.0"
+description = "A transferable van Kampen closure and validity map for nonlocal delayed field models derived from stochastic agents"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Haoran Zhang" }]
+keywords = ["statistical mechanics", "van Kampen expansion", "delay equations",
+            "neural fields", "early warning signals", "finite-size scaling"]
+dependencies = ["numpy>=1.22", "scipy>=1.8", "matplotlib>=3.5"]
+
+[project.urls]
+"Source" = "https://doi.org/10.5281/zenodo.21010527"
+
+[tool.setuptools]
+packages = ["nlfield", "nlfield.analysis"]
+
+[tool.setuptools.package-dir]
+"" = "."
