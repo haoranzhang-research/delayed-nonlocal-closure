@@ -1,4 +1,4 @@
-# nlfield — a transferable closure and validity map for nonlocal delayed field models
+# Nlfield — A transferable closure and validity map for nonlocal delayed field models
 
 This repository accompanies the manuscript **“When does a nonlocal delayed field
 model follow from stochastic agents? A transferable closure and its validity
