@@ -1,0 +1,42 @@
+cff-version: 1.2.0
+message: "If you use this software or data, please cite it using the metadata below."
+title: "delayed-nonlocal-closure: transferable van Kampen closure and finite-size validity map for nonlocal delayed stochastic agent models"
+abstract: >-
+  Reproducibility package for the manuscript "When does a nonlocal delayed field
+  model follow from stochastic agents? A transferable closure and its validity
+  map." Provides a model-agnostic library (nlfield) implementing the van Kampen
+  closure and dispersion relation for a class of binary agent models with
+  instantaneous local excitation and delayed nonlocal inhibition, the five
+  numerical experiments (supercriticality, finite-size fluctuation law,
+  early-warning closure boundary, annealed-delay edge, front universality), an
+  audit script checking three-way consistency among paper, code, and data, and
+  the figure-generation pipeline. Validated on three canonical members: an
+  econophysics imitation model, a Wilson-Cowan neural field, and a Fisher-KPP
+  contagion model.
+type: software
+authors:
+  - family-names: Zhang
+    given-names: Haoran
+version: "1.0.0"
+date-released: "2026-06-28"
+license: MIT
+keywords:
+  - statistical physics
+  - van Kampen system-size expansion
+  - finite-size scaling
+  - early-warning signals
+  - critical slowing down
+  - delay differential equations
+  - neural field
+  - econophysics
+  - agent-based model
+references:
+  - type: article
+    title: "Nonlocal trend-inhibition delay equation for financial early warning"
+    authors:
+      - family-names: Zhang
+        given-names: Haoran
+    journal: "Physica A"
+    volume: 682
+    start: 131161
+    year: 2026
