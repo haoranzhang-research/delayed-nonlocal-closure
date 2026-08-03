@@ -1,0 +1,20 @@
+{
+  "title": "delayed-nonlocal-closure: finite-size diagnostics for delayed stochastic-agent fields",
+  "upload_type": "software",
+  "access_right": "open",
+  "license": "MIT",
+  "version": "2.0.0",
+  "publication_date": "2026-08-03",
+  "creators": [
+    { "name": "Zhang, Haoran" }
+  ],
+  "description": "Version 2.0 reproducibility archive for 'Finite-size limits of variance-based early warning in delayed stochastic-agent fields'. This major revision supersedes the exploratory v1.0.0 design: it uses a common absolute margin grid, retains trajectory-level uncertainty, separates local occupancy from total population, adds full-spectrum finite-distance crossover matching, and removes unsupported front and forecasting claims. It contains the model library, five experiment drivers, replicate-level JSON results, source-data tables, tests, and figure pipeline.",
+  "keywords": [
+    "stochastic agent model",
+    "finite-size scaling",
+    "early-warning signals",
+    "delay differential equations",
+    "linear-noise approximation",
+    "neural field"
+  ]
+}

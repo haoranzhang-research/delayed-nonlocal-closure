@@ -1,199 +1,321 @@
-"""Regenerate all figures from results/*.json.
-
-Usage:  python make_figs.py        # reads ../results, writes ../figures/*.pdf
-PRE-style: serif fonts, Wong colour-blind-safe palette, vector PDF.
-"""
+"""Generate the three publication figures from versioned JSON results."""
 from __future__ import annotations
-import json, os
-import numpy as np
-import matplotlib
-matplotlib.use("Agg")
+
+import json
+from pathlib import Path
+
+import matplotlib as mpl
+mpl.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-RES = os.path.join(HERE, "results")
-FIG = os.path.join(HERE, "figures")
-os.makedirs(FIG, exist_ok=True)
 
-# ----- style -------------------------------------------------------------
-plt.rcParams.update({
-    "font.family": "serif",
-    "font.serif": ["DejaVu Serif"],
-    "mathtext.fontset": "dejavuserif",
-    "font.size": 9, "axes.labelsize": 9, "axes.titlesize": 9,
-    "xtick.labelsize": 8, "ytick.labelsize": 8, "legend.fontsize": 7.5,
-    "axes.linewidth": 0.8, "lines.linewidth": 1.3, "lines.markersize": 4.5,
-    "xtick.direction": "in", "ytick.direction": "in",
-    "xtick.top": True, "ytick.right": True, "figure.dpi": 150,
+ROOT = Path(__file__).resolve().parent
+RESULTS = ROOT / "results"
+FIGURES = ROOT / "figures"
+FIGURES.mkdir(exist_ok=True)
+
+mpl.rcParams.update({
+    "font.family": "sans-serif",
+    "font.sans-serif": ["Arial", "Helvetica", "DejaVu Sans", "sans-serif"],
+    "font.size": 7,
+    "axes.labelsize": 7,
+    "axes.titlesize": 7,
+    "xtick.labelsize": 6.5,
+    "ytick.labelsize": 6.5,
+    "legend.fontsize": 6.2,
+    "axes.linewidth": 0.7,
+    "lines.linewidth": 1.1,
+    "lines.markersize": 3.6,
+    "legend.frameon": False,
+    "axes.spines.top": False,
+    "axes.spines.right": False,
+    "svg.fonttype": "none",
+    "pdf.fonttype": 42,
 })
-# Wong colour-blind-safe palette
-WONG = {"NTIDE": "#0072B2", "NeuralField": "#D55E00", "Contagion": "#009E73",
-        "pulled": "#CC79A7", "pushed": "#56B4E9"}
-MK = {"NTIDE": "o", "NeuralField": "s", "Contagion": "^"}
-LABEL = {"NTIDE": "NTIDE (econophysics)", "NeuralField": "Neural field (Wilson–Cowan)",
-         "Contagion": "Contagion (Fisher–KPP)"}
+
+MODEL_COLORS = {
+    "NTIDE": "#3B6FB6",
+    "NeuralField": "#D47A3A",
+    "Contagion": "#2A8A72",
+}
+MODEL_LABELS = {
+    "NTIDE": "NTIDE",
+    "NeuralField": "neural field",
+    "Contagion": "contagion",
+}
+MARKERS = {"NTIDE": "o", "NeuralField": "s", "Contagion": "^"}
+
+
+def require_positive(values, label):
+    values = np.asarray(values, float)
+    if np.any(~np.isfinite(values)) or np.any(values <= 0):
+        raise ValueError(f"{label} must contain only finite positive values")
+    return values
 
 
 def load(name):
-    return json.load(open(os.path.join(RES, name)))
+    with (RESULTS / name).open() as stream:
+        return json.load(stream)
 
 
-# ========================================================================= FIG 1
-def fig1():
-    e2 = load("e2_finite_size.json"); e1 = load("e1_sqrt_law.json")
-    summ = e2.get("_summary", {})
-    fig, ax = plt.subplots(1, 3, figsize=(7.1, 2.5))
-    # (a) both routes: Q vs NK, (NK)^-1/2 guide
-    for name in ["NTIDE", "NeuralField", "Contagion"]:
-        r = e2[name]
-        for NKk, vk, fmt in [("ss_NK", "ss_var", "-"), ("oc_NK", "oc_var", "--")]:
-            NK = np.array(r[NKk]); Q = np.sqrt(np.array(r[vk]))
-            ax[0].loglog(NK, Q, MK[name] + fmt, color=WONG[name], ms=3.5,
-                         mfc=(WONG[name] if fmt == "-" else "white"),
-                         label=(LABEL[name].split(" (")[0] if fmt == "-" else None))
-    NKg = np.array([1.1e2, 3.2e4])
-    r0 = e2["NTIDE"]; aNK = r0["ss_NK"][0]; aQ = np.sqrt(r0["ss_var"][0])
-    ax[0].loglog(NKg, aQ * np.sqrt(aNK) / np.sqrt(NKg), "k:", lw=1.0)
-    ax[0].text(0.46, 0.62, r"$(NK)^{-1/2}$", transform=ax[0].transAxes, fontsize=8)
-    ax[0].set_xlabel(r"$NK$"); ax[0].set_ylabel(r"$Q=\sqrt{\mathrm{Var}\,\bar\phi}$")
-    ax[0].set_title("(a)  solid: size route, open: occ.", loc="left", fontweight="bold", fontsize=7.5)
-    # (b) collapse: C_lin = Var*NK*delta vs NK -> plateau
-    for name in ["NTIDE", "NeuralField", "Contagion"]:
-        r = e2[name]
-        NK = np.array(r["oc_NK"]); Cl = np.array(r["Clin_oc"])
-        ax[1].semilogx(NK, Cl, MK[name] + "-", color=WONG[name], ms=3.5)
-        plat = r.get("oc_Clin_plateau")
-        if plat:
-            ax[1].axhline(plat, color=WONG[name], ls=":", lw=0.7)
-    ax[1].set_xlabel(r"$NK$  (occupancy route)")
-    ax[1].set_ylabel(r"$C_{\rm lin}=\mathrm{Var}\,\bar\phi\cdot NK\delta$")
-    ax[1].set_title("(b)  collapse $\\to$ plateau", loc="left", fontweight="bold", fontsize=8)
-    if summ:
-        ax[1].text(0.30, 0.86, r"asym. exp. $=%.3f\pm%.3f$" % (summ["mean"], summ["sd"]),
-                   transform=ax[1].transAxes, fontsize=6.8)
-    # (c) sqrt-law collapse (supercritical)
-    for name in ["NTIDE", "NeuralField", "Contagion"]:
-        r = e1[name]; dist = np.array(r["dist"]); amp = np.array(r["amp"])
-        ax[2].plot(np.sqrt(dist), amp, MK[name], color=WONG[name], ms=4)
-        xs = np.linspace(0, np.sqrt(dist.max()), 50)
-        ax[2].plot(xs, r["C_mean"] * xs, "-", color=WONG[name], lw=1.0, alpha=0.8)
-    ax[2].set_xlabel(r"$\sqrt{\beta_1-\beta_1^*}$"); ax[2].set_ylabel("limit-cycle amplitude")
-    ax[2].set_title("(c)  supercriticality", loc="left", fontweight="bold", fontsize=8)
-    ax[2].text(0.05, 0.88, r"amp $=C\sqrt{\beta_1-\beta_1^*}$", transform=ax[2].transAxes, fontsize=7.5)
-    fig.legend(loc="lower center", ncol=3, frameon=False, bbox_to_anchor=(0.5, -0.04))
-    fig.tight_layout(rect=(0, 0.05, 1, 1))
-    fig.savefig(os.path.join(FIG, "fig1_finite_size.pdf"), bbox_inches="tight")
-    plt.close(fig); print("fig1_finite_size.pdf")
+def panel_label(axis, label, title):
+    axis.set_title(f"{label}  {title}", loc="left", fontweight="bold", pad=4)
 
 
-# ========================================================================= FIG 2
-def fig2():
-    e3 = load("e3_earlywarning.json"); e3b = load("e3b_closure_boundary.json")
-    fig, ax = plt.subplots(1, 3, figsize=(7.1, 2.5))
-    # (a) AC1 vs delta (margin-type survives, NK-insensitive)
-    for name in ["NTIDE", "NeuralField", "Contagion"]:
-        r = e3[name]
-        lo, hi = r["N128_K1"], r["N128_K16"]
-        ax[0].plot(lo["delta"], lo["ac1"], MK[name] + "-", color=WONG[name], label=LABEL[name].split(" (")[0])
-        ax[0].plot(hi["delta"], hi["ac1"], MK[name] + "--", color=WONG[name], mfc="white", alpha=0.85)
-    ax[0].invert_xaxis()
-    ax[0].set_xlabel(r"margin $\delta$  (approach $\to$)"); ax[0].set_ylabel("lag-1 autocorrelation")
-    ax[0].set_title("(a)  margin-type: survives", loc="left", fontweight="bold")
-    ax[0].text(0.04, 0.08, "solid $NK{=}128$, open $NK{=}2048$", transform=ax[0].transAxes, fontsize=6.8)
-    # (b) variance ratio saturation vs delta/delta* (fluctuation-type fails)
-    for name in ["NTIDE", "NeuralField", "Contagion"]:
-        r = e3b[name]
-        for key, mfc in [("NK128", WONG[name]), ("NK512", "white")]:
-            c = r[key]; x = np.array(c["delta"]) / c["delta_star"]
-            ratio = np.array(c["ratio"]) / c["ratio"][0]
-            ax[1].plot(x, ratio, MK[name] + "-", color=WONG[name], mfc=mfc, alpha=0.85, ms=3.5)
-    ax[1].axvline(1.0, color="0.5", lw=0.8, ls=":")
-    ax[1].axhline(1.0, color="0.7", lw=0.6)
-    ax[1].set_xscale("log")
-    ax[1].text(1.05, 0.35, r"$\delta^*$", color="0.4", fontsize=8)
-    ax[1].set_xlabel(r"$\delta/\delta^*(NK)$"); ax[1].set_ylabel(r"$Q/Q_{\rm lin}$ (normalised)")
-    ax[1].set_title("(b)  fluctuation-type: saturates", loc="left", fontweight="bold")
-    # (c) ANALYTIC closure boundary delta* = sqrt(g*Clin/NK) ~ (NK)^{-1/2}.
-    # The boundary is analytic (exact -1/2); markers show the simulated sizes whose
-    # saturation onset (panel b) is consistent with it.
-    NKfine = np.logspace(np.log10(64), np.log10(4096), 60)
-    for name in ["NTIDE", "NeuralField", "Contagion"]:
-        r = e3b[name]; g = r["g"]; Clin = r["Clin"]
-        ax[2].loglog(NKfine, np.sqrt(g * Clin / NKfine), "-", color=WONG[name], lw=1.3)
-        NKs = sorted(r[k]["NK"] for k in r if k.startswith("NK"))
-        ax[2].loglog(NKs, [np.sqrt(g * Clin / nk) for nk in NKs],
-                     MK[name], color=WONG[name], ms=4.5, mec="white", mew=0.4)
-    ax[2].text(0.30, 0.86, r"$\delta^*\!=\!\sqrt{gC_{\rm lin}/NK}$", transform=ax[2].transAxes, fontsize=7.5)
-    ax[2].text(0.40, 0.72, r"$\propto (NK)^{-1/2}$", transform=ax[2].transAxes, fontsize=7.5)
-    ax[2].set_xlabel(r"$NK$"); ax[2].set_ylabel(r"closure boundary $\delta^*$")
-    ax[2].set_title("(c)  analytic boundary", loc="left", fontweight="bold", fontsize=8)
-    fig.legend(loc="lower center", ncol=3, frameon=False, bbox_to_anchor=(0.5, -0.04))
-    fig.tight_layout(rect=(0, 0.05, 1, 1))
-    fig.savefig(os.path.join(FIG, "fig2_earlywarning.pdf"), bbox_inches="tight")
-    plt.close(fig); print("fig2_earlywarning.pdf")
+def save_figure(figure, stem):
+    figure.savefig(FIGURES / f"{stem}.pdf", bbox_inches="tight")
+    figure.savefig(FIGURES / f"{stem}.svg", bbox_inches="tight")
+    figure.savefig(FIGURES / f"{stem}.png", dpi=600, bbox_inches="tight")
+    figure.savefig(FIGURES / f"{stem}.tiff", dpi=600, bbox_inches="tight")
+    plt.close(figure)
+    print(stem)
 
 
-# ========================================================================= FIG 3
-def fig3():
-    e4 = load("e4_annealed.json")
-    fig, ax = plt.subplots(1, 2, figsize=(5.0, 2.5))
-    for name in ["NTIDE", "NeuralField", "Contagion"]:
-        r = e4[name]; cv = np.array(r["cv"]); shift = np.array(r["shift"], float)
-        m = cv > 0
-        ax[0].plot(cv, shift, MK[name] + "-", color=WONG[name], label=LABEL[name].split(" (")[0])
-        # annealed vs quenched
-        bq = np.array(r["beta1_quenched"], float); ba = np.array(r["beta1_annealed"], float)
-        ax[1].loglog(cv[m], shift[m], MK[name], color=WONG[name])
-    # quadratic guide on (b)
-    cvg = np.array([0.1, 0.5])
-    a0 = None
-    for name in ["NTIDE"]:
-        r = e4[name]; cv = np.array(r["cv"]); shift = np.array(r["shift"], float)
-        a0 = shift[1]/cv[1]**2
-    ax[1].loglog(cvg, a0*cvg**2, "k--", lw=0.9)
-    ax[1].text(0.12, 0.78, r"$\propto c_v^{2}$", transform=ax[1].transAxes, fontsize=8)
-    ax[0].set_xlabel(r"delay dispersion $c_v$"); ax[0].set_ylabel(r"threshold shift $|\beta_1^*(c_v)-\beta_1^*(0)|$")
-    ax[0].set_title("(a)", loc="left", fontweight="bold")
-    ax[1].set_xlabel(r"$c_v$"); ax[1].set_ylabel("threshold shift")
-    ax[1].set_title("(b)  log–log", loc="left", fontweight="bold")
-    fig.legend(loc="lower center", ncol=3, frameon=False, bbox_to_anchor=(0.5, -0.04))
-    fig.tight_layout(rect=(0, 0.05, 1, 1))
-    fig.savefig(os.path.join(FIG, "fig3_annealed.pdf"), bbox_inches="tight")
-    plt.close(fig); print("fig3_annealed.pdf")
+def figure1():
+    e1 = load("e1_sqrt_law.json")
+    e2 = load("e2_finite_size.json")
+    figure, axes = plt.subplots(1, 3, figsize=(7.08, 2.25))
+
+    for model in ["NTIDE", "NeuralField", "Contagion"]:
+        record = e2[model]
+        for route, nk_key, var_key, se_key, linestyle, fill in [
+            ("size", "ss_NK", "ss_var", "ss_se", "--", "white"),
+            ("occupancy", "oc_NK", "oc_var", "oc_se", "-", MODEL_COLORS[model]),
+        ]:
+            NK = require_positive(record[nk_key], f"{model} {route} NK")
+            variance = require_positive(record[var_key], f"{model} {route} variance")
+            se = np.asarray(record[se_key], float)
+            Q = np.sqrt(variance)
+            Q_se = 0.5 * se / Q
+            axes[0].errorbar(
+                NK, Q, yerr=1.96 * Q_se, color=MODEL_COLORS[model],
+                marker=MARKERS[model], linestyle=linestyle,
+                markerfacecolor=fill, markeredgewidth=0.8, capsize=1.5,
+                alpha=0.95,
+                label=MODEL_LABELS[model] if route == "occupancy" else None,
+            )
+    guide_x = require_positive([128, 32768], "finite-size guide")
+    guide_y = 0.34 / np.sqrt(guide_x)
+    axes[0].plot(guide_x, guide_y, color="0.35", linestyle=":", linewidth=0.9)
+    axes[0].text(0.52, 0.75, r"slope $-1/2$", transform=axes[0].transAxes, color="0.3")
+    axes[0].set_xscale("log")
+    axes[0].set_yscale("log")
+    axes[0].set_xlabel(r"total agents $NK$")
+    axes[0].set_ylabel(r"$Q=\sqrt{\mathrm{Var}(\bar\phi)}$")
+    panel_label(axes[0], "a", "two finite-size routes")
+    axes[0].legend(loc="lower left", ncol=1)
+
+    for model in ["NTIDE", "NeuralField", "Contagion"]:
+        record = e2[model]
+        K = require_positive(record["oc_K"], f"{model} K")
+        residue = require_positive(record["Clin_oc"], f"{model} C_lin")
+        se = np.asarray(record["oc_se"], float) * np.asarray(record["oc_NK"]) * record["delta"]
+        axes[1].errorbar(
+            K, residue, yerr=1.96 * se, color=MODEL_COLORS[model],
+            marker=MARKERS[model], capsize=1.5,
+        )
+        axes[1].axhline(
+            record["Clin_spectral"], color=MODEL_COLORS[model],
+            linestyle=":", linewidth=0.9,
+        )
+    axes[1].set_xscale("log", base=2)
+    axes[1].set_xlabel(r"local occupancy $K$")
+    axes[1].set_ylabel(r"$C_{\mathrm{lin}}=NK\delta\,\mathrm{Var}(\bar\phi)$")
+    panel_label(axes[1], "b", "local closure residue")
+    axes[1].text(0.05, 0.06, "dotted: Gaussian spectrum", transform=axes[1].transAxes,
+                 color="0.3", fontsize=5.8)
+
+    for model in ["NTIDE", "NeuralField", "Contagion"]:
+        record = e1[model]
+        distance = require_positive(record["distance"], f"{model} beta distance")
+        variance = require_positive(record["cycle_variance"], f"{model} cycle variance")
+        axes[2].plot(
+            distance, variance, marker=MARKERS[model], linestyle="none",
+            color=MODEL_COLORS[model],
+        )
+        grid = np.logspace(np.log10(distance.min()), np.log10(distance.max()), 100)
+        axes[2].plot(
+            grid, record["cycle_variance_slope"] * grid,
+            color=MODEL_COLORS[model], linewidth=1.0,
+        )
+    axes[2].set_xscale("log")
+    axes[2].set_yscale("log")
+    axes[2].set_xlabel(r"$\beta_1-\beta_1^*$")
+    axes[2].set_ylabel("deterministic cycle variance")
+    panel_label(axes[2], "c", "supercritical branch")
+    axes[2].text(
+        0.05, 0.94,
+        "variance exponents\nNTIDE 1.04\nneural field 1.01\ncontagion 0.99",
+        transform=axes[2].transAxes, va="top", color="0.3", fontsize=5.6,
+    )
+
+    figure.tight_layout(w_pad=1.2)
+    save_figure(figure, "fig1_two_scales")
 
 
-# ========================================================================= FIG 4
-def fig4():
-    e5 = load("e5_fronts.json")
-    fig, ax = plt.subplots(1, 2, figsize=(5.0, 2.5))
-    for tag in ["pulled", "pushed"]:
-        r = e5[tag]; K = np.array(r["K"]); c = np.array(r["c_agent"]); cmf = r["c_mf"]
-        defi = np.array(r["deficit"])
-        ok = K >= 4
-        ax[0].plot(K, c, MK_T(tag) + "-", color=WONG[tag], label=tag)
-        ax[0].axhline(cmf, color=WONG[tag], ls=":", lw=0.9)
-        ax[1].loglog(K[ok], np.abs(defi[ok]), MK_T(tag) + "-", color=WONG[tag], label=tag)
-    Kg = np.array([4, 128])
-    # guides shown as EXPECTED asymptotes (not fitted), faint
-    r = e5["pulled"]; K = np.array(r["K"]); defi = np.abs(np.array(r["deficit"]))
-    ax[1].loglog(Kg, defi[2]*(np.log(K[2])**2)/np.log(Kg)**2, ls=":", color="0.45", lw=0.9)
-    ax[1].text(0.34, 0.74, r"$1/\ln^2 K$ (expected, not fitted)", transform=ax[1].transAxes,
-               fontsize=6.3, color="0.4")
-    ax[0].set_xscale("log", base=2)
-    ax[0].set_xlabel(r"occupancy $K$"); ax[0].set_ylabel("front speed $c$")
-    ax[0].set_title("(a)  pulled converges slowly", loc="left", fontweight="bold", fontsize=8)
-    ax[0].legend(frameon=False, loc="center right")
-    ax[1].set_xlabel(r"$K$"); ax[1].set_ylabel(r"speed deficit $c_\infty-c(K)$")
-    ax[1].set_title("(b)  magnitude & persistence", loc="left", fontweight="bold", fontsize=8)
-    fig.tight_layout()
-    fig.savefig(os.path.join(FIG, "fig4_fronts.pdf"), bbox_inches="tight")
-    plt.close(fig); print("fig4_fronts.pdf")
+def _crossover_panel(axis, model, record, colors):
+    size_keys = sorted(
+        [key for key in record if key.startswith("N")],
+        key=lambda key: record[key]["NK"],
+    )
+    for color, key in zip(colors, size_keys):
+        cell = record[key]
+        x = require_positive(cell["delta"], f"{model} delta")
+        y = require_positive(cell["ratio"], f"{model} variance ratio")
+        se = np.asarray(cell["ratio_se"], float)
+        axis.errorbar(
+            x, y, yerr=1.96 * se, color=color, marker="o", capsize=1.5,
+            label=rf"$NK={cell['NK']}$",
+        )
+    axis.axhline(0.8, color="0.35", linestyle=":", linewidth=0.9)
+    axis.set_xscale("log")
+    axis.invert_xaxis()
+    axis.set_ylim(0.12, 1.24)
+    axis.set_xlabel(r"margin $\delta$ (approach $\rightarrow$)")
+    axis.set_ylabel(r"$\mathrm{Var}_{\rm agent}/\mathrm{Var}_{\rm LNA}$")
+    axis.legend(ncol=2, loc="lower left", columnspacing=0.8, handlelength=1.2)
 
 
-def MK_T(tag):
-    return "D" if tag == "pulled" else "v"
+def figure2():
+    data = load("e3b_closure_boundary.json")
+    figure, axes = plt.subplots(2, 2, figsize=(7.08, 4.65))
+    blue_scale = ["#C8D8EB", "#8FB2D8", "#568BC4", "#245A97"]
+    orange_scale = ["#F1D1B9", "#E4AA7C", "#CE7C3D", "#984719"]
+    _crossover_panel(axes[0, 0], "NTIDE", data["NTIDE"], blue_scale)
+    panel_label(axes[0, 0], "a", "NTIDE variance crossover")
+    _crossover_panel(axes[0, 1], "NeuralField", data["NeuralField"], orange_scale)
+    panel_label(axes[0, 1], "b", "neural-field variance crossover")
+
+    for model in ["NTIDE", "NeuralField"]:
+        record = data[model]
+        estimate = record["crossover"]["0.8"]
+        keys = sorted(estimate["point"], key=lambda key: record[key]["NK"])
+        NK = require_positive([record[key]["NK"] for key in keys], f"{model} crossover NK")
+        values = require_positive([estimate["point"][key] for key in keys], f"{model} crossover")
+        intervals = np.asarray([estimate["ci95"][key] for key in keys], float)
+        yerr = np.vstack([values - intervals[:, 0], intervals[:, 1] - values])
+        axes[1, 0].errorbar(
+            NK, values, yerr=yerr, color=MODEL_COLORS[model],
+            marker=MARKERS[model], linestyle="none", capsize=2,
+            label=MODEL_LABELS[model],
+        )
+        grid = np.logspace(np.log10(NK.min()), np.log10(NK.max()), 100)
+        intercept = np.mean(np.log(values) - estimate["exponent"] * np.log(NK))
+        axes[1, 0].plot(
+            grid, np.exp(intercept) * grid ** estimate["exponent"],
+            color=MODEL_COLORS[model], linewidth=1.1,
+        )
+        axes[1, 0].plot(
+            NK, [record[key]["predicted_crossover"] for key in keys],
+            color=MODEL_COLORS[model], linestyle=":", linewidth=0.9,
+        )
+    axes[1, 0].set_xscale("log", base=2)
+    axes[1, 0].set_yscale("log")
+    axes[1, 0].set_xlabel(r"total agents $NK$ (fixed $K=8$)")
+    axes[1, 0].set_ylabel(r"crossover $\delta_{0.8}$")
+    axes[1, 0].legend(loc="lower left")
+    axes[1, 0].text(
+        0.97, 0.08, "solid: empirical finite-range fit\n"
+        "dotted: full-spectrum match",
+        transform=axes[1, 0].transAxes, ha="right", va="bottom",
+        fontsize=5.8, color="0.25",
+        bbox=dict(facecolor="white", edgecolor="none", alpha=0.86, pad=0.8),
+    )
+    panel_label(axes[1, 0], "c", "independently estimated crossover")
+
+    for model in ["NTIDE", "NeuralField"]:
+        record = data[model]
+        keys = sorted(
+            [key for key in record if key.startswith("N")],
+            key=lambda key: record[key]["NK"],
+        )
+        delta = require_positive(record[keys[0]]["delta"], f"{model} ACF delta")
+        acfs = np.asarray([record[key]["acf"] for key in keys], float)
+        mean = np.nanmean(acfs, axis=0)
+        low, high = np.nanmin(acfs, axis=0), np.nanmax(acfs, axis=0)
+        theory = np.asarray(record[keys[0]]["lna_acf"], float)
+        axes[1, 1].fill_between(
+            delta, low, high, color=MODEL_COLORS[model], alpha=0.16, linewidth=0,
+        )
+        axes[1, 1].plot(
+            delta, mean, marker=MARKERS[model], color=MODEL_COLORS[model],
+            label=f"{MODEL_LABELS[model]} agent mean/range",
+        )
+        axes[1, 1].plot(
+            delta, theory, color=MODEL_COLORS[model], linestyle=":", linewidth=1.1,
+            label=f"{MODEL_LABELS[model]} LNA",
+        )
+    axes[1, 1].set_xscale("log")
+    axes[1, 1].invert_xaxis()
+    axes[1, 1].set_xlabel(r"margin $\delta$ (approach $\rightarrow$)")
+    axes[1, 1].set_ylabel("lag-1 autocorrelation, lag 0.2")
+    axes[1, 1].legend(loc="lower right", fontsize=5.5)
+    panel_label(axes[1, 1], "d", "margin statistic across N")
+
+    figure.tight_layout(h_pad=1.6, w_pad=1.4)
+    save_figure(figure, "fig2_crossover")
+
+
+def figure3():
+    validation = load("e0_numerical_validation.json")
+    delay = load("e4_annealed.json")
+    figure, axes = plt.subplots(1, 2, figsize=(5.55, 2.30))
+
+    offsets = {"NTIDE": -0.002, "NeuralField": 0.002}
+    for model in ["NTIDE", "NeuralField"]:
+        record = validation[model]
+        stochastic = record["dt_sensitivity_stochastic"]
+        deterministic = record["dt_sensitivity_deterministic"]
+        dt = require_positive([0.025, 0.05, 0.10], "integration step")
+        s_ref = stochastic["0.025"]["variance"]
+        d_ref = deterministic["0.025"]
+        s_values = np.asarray([stochastic[str(value)]["variance"] / s_ref for value in dt])
+        s_se = np.asarray([stochastic[str(value)]["se"] / s_ref for value in dt])
+        d_values = np.asarray([deterministic[str(value)] / d_ref for value in dt])
+        axes[0].errorbar(
+            dt + offsets[model], s_values, yerr=1.96 * s_se,
+            color=MODEL_COLORS[model], marker=MARKERS[model], capsize=1.5,
+            label=f"{MODEL_LABELS[model]} agent",
+        )
+        axes[0].plot(
+            dt + offsets[model], d_values, color=MODEL_COLORS[model],
+            marker=MARKERS[model], markerfacecolor="white", linestyle="--",
+            label=f"{MODEL_LABELS[model]} field",
+        )
+    axes[0].axhline(1.0, color="0.4", linestyle=":", linewidth=0.8)
+    axes[0].set_xticks([0.025, 0.05, 0.10])
+    axes[0].set_xlabel("integration step")
+    axes[0].set_ylabel("variance relative to step 0.025")
+    axes[0].legend(ncol=2, columnspacing=0.8, handlelength=1.4, loc="lower left")
+    panel_label(axes[0], "a", "time-step sensitivity")
+
+    for model in ["NTIDE", "NeuralField", "Contagion"]:
+        record = delay[model]
+        cv = np.asarray(record["cv"], float)
+        shift = np.asarray(record["shift"], float)
+        use = cv > 0
+        require_positive(cv[use], f"{model} positive delay dispersion")
+        require_positive(shift[use], f"{model} threshold shift")
+        axes[1].loglog(
+            cv[use], shift[use], color=MODEL_COLORS[model],
+            marker=MARKERS[model], label=MODEL_LABELS[model],
+        )
+    guide_x = require_positive([0.025, 0.15], "delay-dispersion guide")
+    guide_y = delay["NTIDE"]["shift"][1] * (guide_x / 0.025) ** 2
+    axes[1].loglog(guide_x, guide_y, color="0.35", linestyle=":", linewidth=0.9)
+    axes[1].text(0.08, 0.80, r"slope $2$", transform=axes[1].transAxes, color="0.3")
+    axes[1].set_xlabel(r"delay coefficient of variation $c_v$")
+    axes[1].set_ylabel(r"$|\beta_1^*(c_v)-\beta_1^*(0)|$")
+    axes[1].legend(loc="lower right")
+    panel_label(axes[1], "b", "small-dispersion edge")
+
+    figure.tight_layout(w_pad=1.4)
+    save_figure(figure, "fig3_numerical_checks")
 
 
 if __name__ == "__main__":
-    fig1(); fig2(); fig3(); fig4()
-    print("all figures written to", FIG)
+    figure1()
+    figure2()
+    figure3()
+    print(f"figures written to {FIGURES}")

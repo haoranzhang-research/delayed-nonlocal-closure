@@ -1,167 +1,175 @@
-# Derivation: van Kampen closure of the delayed nonlocal field class
+# Derivation and claim boundaries
 
-This note records the algebra behind the dispersion relation used throughout the
-code and manuscript. It is deliberately self-contained; every symbol maps to a
-function in `nlfield/disp.py`.
+This note maps the manuscript equations to `nlfield/disp.py`. It also states
+which conclusions are linear, nonlinear, asymptotic, or empirical.
 
-## 1. The microscopic class
+## 1. Microscopic model and deterministic closure
 
-`N` sites on a ring, `K` agents per site, each agent binary `σ ∈ {0,1}`. Let
-`φ_i ∈ [0,1]` be the active fraction at site `i`. A member of the class is a pair
-of transition rates
+At site `i`, `n_i` of `K` agents are active and `phi_i=n_i/K`. The rates are
 
-- activation `0 → 1` at rate `R01(m_i)`, driven by the **instantaneous local**
-  excitatory field `m_i = (L̂ * φ)_i`;
-- deactivation `1 → 0` at rate `R10(I_i)`, driven by the **delayed nonlocal**
-  inhibitory field `I_i(t) = β0 + β1 (K̂ * φ)_i(t − τ)`.
-
-`L̂` is a short (here nearest-neighbour) excitatory kernel; `K̂(r) = 1/(1+κr)` is
-a long-range inhibitory kernel whose `k = 0` mode dominates. `R01, R10` are smooth
-and monotone; the class is the set of all such choices.
-
-## 2. Master equation and system-size expansion
-
-The site occupations `n_i = K φ_i` evolve by a Markov birth–death process with
-per-agent rates above. Writing `Ω = NK` and substituting the van Kampen ansatz
-
-```
-φ_i = φ* + Ω^(−1/2) ξ_i
+```text
+0 -> 1 at R01(m_i),      m_i(t) = sum_j L_ij phi_j(t)
+1 -> 0 at R10(q_i),      q_i(t) = sum_j H_ij phi_j(t-tau_j).
 ```
 
-into the master equation and collecting orders of `Ω`:
+Both kernels are normalized. The inhibition gain `beta1` belongs to `R10`; it is
+not embedded in `q_i`. A system-size expansion is local in `K`,
 
-**Order `Ω^(1/2)` — macroscopic law.** The deterministic field equation
-
-```
-∂_t φ_i = (1 − φ_i) R01(m_i) − φ_i R10(I_i)                         (M)
-```
-
-with homogeneous fixed point `φ*` solving `(1−φ*)R01(φ*) = φ* R10(φ*)`
-(`disp.steady_state`).
-
-**Order `Ω^0` — fluctuations.** A linear Fokker–Planck (Ornstein–Uhlenbeck)
-equation for `ξ` with drift = Jacobian of (M) and a diffusion matrix set by the
-sum of the two one-step rates. This is what makes the finite-size variance scale
-as `Ω^(−1) = (NK)^(−1)`.
-
-## 3. Linearisation → the dispersion relation
-
-Linearise (M) about `φ*` in Fourier mode `k`. Excitation is instantaneous, so it
-contributes `B L̂(k)` with `B = (1−φ*) R01′(φ*)` (`disp.abc`). Inhibition is both
-nonlocal and delayed, so it contributes `C K̂(k) e^(−sτ)` with
-`C = φ* R10′(φ*)`, the delay appearing as the Laplace factor of the temporal
-kernel. With the diagonal relaxation `A = R01* + R10*` the characteristic equation
-is
-
-```
-F(s,k) = s + A − B L̂(k) + C K̂(k) L_P(s) = 0                       (D)
-L_P(s) = E[ e^(−sτ) ]      (= e^(−sτ) for a single delay)
+```text
+phi_i = phi_i^(0) + K^(-1/2) xi_i.
 ```
 
-(`disp.dominant_root`, `disp.laplace_P`). Equation (D) is the **only** object the
-validity map needs; the microscopic member enters solely through `(A, B, C, φ*)`.
+The leading equation is
 
-### Hopf onset
-The neutral mode is `s = iω` with `F(iω, k) = 0`. Splitting real/imaginary parts
-gives the threshold `β1*(k)` and frequency `ω` (`disp.hopf_point`). For all three
-presets the dominant mode is `k = 0` (global oscillation), and the construction
-reproduces the independently published NTIDE values `β1* = 0.8842`,
-`ω = 0.5442` exactly.
-
-### Stable-side margin
-Below threshold the dominant root is `s* = −δ ± iω` with `δ = δ(β1) > 0`
-(`_common.delta_k0`); `δ` is the control parameter for every finite-size result.
-
-## 4. Normal form and supercriticality
-
-Reducing (M) to the Stuart–Landau form near the Hopf requires the cubic
-coefficient. Because the nonlinearity acts through the **delayed** argument, the
-standard Hassard–Kazarinoff–Wan formula is extended to include the delay-dressed
-second- and third-order terms `F_aa`, `F_aaa`, `F_aab` evaluated on the centre
-manifold (`disp.cubic_g`). The sign of the resulting `g` decides the bifurcation:
-
-```
-g > 0  ⇒  supercritical  ⇒  amplitude ∝ √(β1 − β1*)   (continuous limit cycle)
+```text
+d phi_i/dt = (1-phi_i) R01(m_i) - phi_i R10(q_i).       (M)
 ```
 
-All three presets give `g > 0` (`Table I`). Supercriticality is what makes the
-closure boundary below a **saturation**, not an escape.
+The next order produces a Gaussian delayed Langevin equation. Spatial averaging
+of its homogeneous mode contributes the separate factor `1/N`, so the global
+variance has a leading `1/(N*K)` normalization.
 
-## 5. Finite-size fluctuation law
+## 2. Linear dispersion
 
-The order-`Ω^0` equation for the global mode `φ̄` is a **delayed** Langevin
-equation `ξ̇ = −a ξ(t) − b ξ(t−τ) + η`, with `a = A − B·L̂(0)`, `b = C·K̂(0)`,
-white noise `⟨η η⟩ = D δ`, `D = 2ν*`. Its exact stationary variance is the
-spectral integral
+For a homogeneous fixed point `phi*`, linearizing (M) gives
 
-```
-⟨ξ̄²⟩ = (D/2π) ∫ dω / |iω + a + b e^(−iωτ)|²
-Var φ̄ = C_lin / (NK · δ),     C_lin = δ·⟨ξ̄²⟩,     δ = −Re s*(k=0)      (FS)
-```
+```text
+F(s,k) = s + A - B Lhat(k) + C Hhat(k) L_P(s) = 0,
 
-The `(NK)^(−1)` and `1/δ` dependences are exact and member-independent; `C_lin` is
-the only member-dependent quantity.
-
-**On the magnitude of `C_lin`.** The zero-delay limit of the integral is
-`⟨ξ̄²⟩ = D/2δ`, giving the *bare* value `C_lin = D/2 = ν*`. This is only the order
-of magnitude: a finite delay renormalises the variance by a member-dependent O(1)
-factor. Evaluating the integral (`disp.clin_spectral`) gives
-`C_lin = 0.069 / 0.064 / 0.083` for M1/M2/M3 — a factor 3–7 below the bare
-`ν* = 0.48 / 0.43 / 0.25`, and matching the measured large-`NK` plateau to ~1%.
-We therefore report `C_lin` as a measured prefactor
-(equivalently, the spectral integral), not as `D/2`. The residual small-`NK`
-running `C_lin: 0.14 → 0.07` (`K=1` → large `K`) is the additional discrete-kernel
-correction beyond the continuum integral. Both the `(NK)^(−1)` scaling and the
-`1/δ` divergence are verified in E2.
-
-## 6. The closure boundary δ*
-
-Equation (FS) is a *linear-noise* result. Below a supercritical Hopf there is no
-competing attractor; the Gaussian closure holds only while the fluctuation scale
-stays below the nonlinear (Stuart–Landau) scale `|A|² ∼ δ/g`. Matching
-
-```
-C_lin / (NK δ*)  ∼  δ*/g     ⇒     δ* ≈ √( g · C_lin / (NK) ) ∼ (NK)^(−1/2)
+A = R01* + R10*,
+B = (1-phi*) R01'*,
+C = phi* R10'*,
+L_P(s) = E[exp(-s tau)].
 ```
 
-(`disp.nu_star` / E3b). The exponent `−1/2` is universal; the prefactor
-`√(g·C_lin)` is member-dependent. For `δ ≳ δ*` variance follows (FS); for
-`δ ≲ δ*` it **saturates**. Margin-type indicators (lag-1 autocorrelation) read
-`s*` directly and are `NK`-independent, hence survive below `δ*`; fluctuation-type
-indicators (variance) do not. This is the early-warning-survival criterion.
+For fixed spatial kernels and delay law, `(phi*, A, B, C)` determines linear
+stability, characteristic modes, and Gaussian spectra. It does not determine a
+cubic normal-form coefficient or other nonlinear behavior.
 
-## 7. Annealed-delay edge
+For a single delay and the homogeneous mode,
 
-Heterogeneous delays enter (D) only through `L_P(s) = E[e^(−sτ)]`. With the mean
-delay fixed,
-
-```
-L_P(s) = e^(−s τ̄) ( 1 + ½ s² τ̄² c_v² + … ),     c_v = std(τ)/mean(τ),
+```text
+s_j = L0 + W_j(L1*tau*exp(-L0*tau))/tau,
+L0 = B-A,  L1 = -C.
 ```
 
-so the linear term vanishes and the threshold shifts as `β1*(c_v) − β1*(0) ∼ c_v²`
-(E4). The annealed approximation is therefore correct to **second** order in delay
-dispersion.
+`scalar_characteristic_roots` enumerates 81 Lambert-W branches, and the spectral
+abscissa is selected by real part. `e0_numerical_validation.py` verifies the
+published root by direct substitution and checks the separation from nonzero
+spatial modes.
 
-## 8. Front universality
+## 3. Linear-noise variance
 
-For spatial invasion the finite-occupancy correction to the front speed is fixed
-by the reaction class, not the member. With `R01(0) = 0` and the empty state
-linearly unstable the front is **pulled**, with the logarithmic Brunet–Derrida
-deficit `c∞ − c(K) ∼ 1/ln²K`; adding an activation threshold (Allee effect) makes
-the empty state metastable, the front **pushed**, and the deficit algebraic
-`∼ 1/K`. E5 realises both with the same contagion dynamics.
+The homogeneous fluctuation satisfies
 
----
+```text
+dxi/dt = L0 xi(t) + L1 xi(t-tau) + eta(t),
+<eta(t) eta(t')> = D delta_D(t-t'),
+D = 2(1-phi*)R01(phi*).
+```
 
-### Notes on the fitted exponents
+Within this linear Gaussian model,
 
-- Every number is produced by the code here at full resolution from
-  `results/*.json`; none is hand-entered.
-- The reported exponents (`1/2` law `0.497 ± 0.008`, fitted in the asymptotic
-  C_lin-plateau regime of the two-route sweep; annealed edge `≈ 2`) agree with the
-  analytic values. The closure boundary `δ*` is analytic and exact.
-- The pushed-front deficit is cleanly algebraic (`1/K`, `R²≈0.99`); the pulled
-  deficit is large and slow but, over the accessible `K ≤ 128`, is fit marginally
-  better by `1/K` (`R²=0.91`) than the asymptotic `1/ln²K` (`R²=0.73`), so the
-  latter is reported only as the expected asymptote, not a fit.
+```text
+V_xi = (D/2pi) integral dOmega /
+       |i Omega - L0 - L1 exp(-i Omega tau)|^2,
+Var(phibar) = V_xi/(N*K).
+```
+
+`linear_spectral_moments` evaluates the integral. The `1/(N*K)` factor is part of
+the global linear-noise normalization. The frequently quoted `1/delta` factor is
+only asymptotic near a simple Hopf pair.
+
+If the dominant roots are `-delta +/- i omega`, expansion around the two resonant
+peaks gives
+
+```text
+V_xi(delta) = C0/delta + O(1),
+C0 = D / |dF/ds (i omega)|^2.
+```
+
+`hopf_variance_residue` evaluates `C0` analytically. `clin_spectral` returns
+`delta*V_xi(delta)` at the requested stable parameter; it is not assumed constant
+away from threshold.
+
+## 4. Nonlinear observable scale and crossover
+
+Supercriticality is checked from the deterministic branch rather than from the
+linear dispersion. On the unstable side the measured cycle variance satisfies
+
+```text
+V_cycle = S_mu (beta1-beta1*) + higher-order terms.
+```
+
+On the stable side,
+
+```text
+delta = a_delta (beta1*-beta1) + higher-order terms.
+```
+
+Writing `h_delta=S_mu/a_delta`, the two observable scales match when
+
+```text
+C0/(N*K*delta_x) = h_delta*delta_x,
+delta_x = sqrt(C0/(h_delta*N*K)).
+```
+
+The exponent `-1/2` is the leading matching prediction. Its prefactor depends on
+the observable and matching convention, and the operational crossover is shifted
+by bounded spectral background, finite occupancy, and nonleading modes.
+
+At the finite margins sampled in the confirmatory experiment, the bounded
+spectral background is not negligible. A finite-distance prediction therefore
+retains the complete Gaussian spectrum and solves the scalar equation
+
+```text
+V_xi(delta_sc)/(N*K) = h_delta*delta_sc.
+```
+
+It reduces to the analytic square-root expression as `delta_sc -> 0`. Across the
+four tested total populations, the full-spectrum matches have effective slopes
+`-0.561` for NTIDE and `-0.540` for NeuralField, compared with the asymptotic
+`-0.500`. The operational crossings remain higher by a member-dependent factor:
+about `1.1` for NTIDE and `1.3-1.5` for NeuralField. Thus the finite-distance
+calculation explains the slope steepening without claiming an exact operational
+prefactor.
+
+The confirmatory experiment therefore does not set its margin grid from
+`delta_x`. It uses the same absolute grid at every size and defines the primary
+crossing where `Var_agent/Var_LNA=0.8`. Thresholds 0.7 and 0.9 are sensitivity
+checks. Independent trajectories are resampled within cells for every bootstrap
+fit.
+
+## 5. Autocorrelation
+
+At lag `Delta`, the Gaussian autocorrelation is
+
+```text
+rho(Delta) = integral cos(Omega*Delta) S(Omega)dOmega /
+             integral S(Omega)dOmega.
+```
+
+The common `1/(N*K)` noise-amplitude factor cancels. This explains leading size
+independence in the stationary linear model. It does not establish forecast skill
+under a time-varying control parameter.
+
+## 6. Delay dispersion
+
+For a gamma delay law of fixed mean `tau_bar` and coefficient of variation `cv`,
+
+```text
+L_P(s) = (1 + s*tau_bar*cv^2)^(-1/cv^2)
+       = exp(-s*tau_bar) [1 + s^2*tau_bar^2*cv^2/2 + O(cv^4)].
+```
+
+The leading threshold shift is quadratic. Experiment E4 evaluates the analytic
+distribution-averaged characteristic equation and fits only `cv<=0.15`. No claim
+about equivalence to a finite quenched-delay lattice is made.
+
+## 7. Excluded regime
+
+The contagion member has an absorbing zero state. Its active deterministic branch
+can be used for the fixed point, spectrum, and deterministic Hopf tests. At low
+occupancy, however, finite trajectories can go extinct. Those records are not a
+stationary Gaussian ensemble around the active branch, so M3 is excluded from the
+near-threshold crossover experiment before fitting.

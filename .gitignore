@@ -1,5 +1,12 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.coverage
+build/
+dist/
+.venv/
+venv/
 .DS_Store
-experiments/__pycache__/_common.cpython-312.pyc
-/nlfield/__pycache__
-/nlfield.egg-info
-/.idea
+.idea/

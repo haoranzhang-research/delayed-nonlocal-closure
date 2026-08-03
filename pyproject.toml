@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nlfield"
-version = "1.0.0"
-description = "A transferable van Kampen closure and validity map for nonlocal delayed field models derived from stochastic agents"
+version = "2.0.0"
+description = "Finite-size diagnostics for delayed nonlocal field closures derived from stochastic agents"
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }
@@ -15,10 +15,11 @@ keywords = ["statistical mechanics", "van Kampen expansion", "delay equations",
 dependencies = ["numpy>=1.22", "scipy>=1.8", "matplotlib>=3.5"]
 
 [project.urls]
-"Source" = "https://doi.org/10.5281/zenodo.21010527"
+Repository = "https://github.com/haoranzhang-research/delayed-nonlocal-closure"
+Releases = "https://github.com/haoranzhang-research/delayed-nonlocal-closure/releases"
 
 [tool.setuptools]
-packages = ["nlfield", "nlfield.analysis"]
+packages = ["nlfield"]
 
 [tool.setuptools.package-dir]
 "" = "."

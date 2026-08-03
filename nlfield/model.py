@@ -18,10 +18,11 @@ inhibitory* OFF-rate,
     r01_i = R01(m_i),   m_i = sum_{0<|j-i|<=R} w_loc(|j-i|) phi_j           (instant)
     r10_i = R10(I_i),   I_i = sum_j Ktil(|i-j|) phi_j(t - tau_j)           (delayed)
 
-R01 is monotone increasing (excitation), R10 monotone increasing in the
-inhibitory signal (more neighbours silent -> faster withdrawal). The kernels are
-normalised (sum = 1) so the *gain* lives entirely in R01/R10. {tau_j} are
-quenched per-site delays.
+R01 is monotone increasing (excitation), and R10 is monotone increasing in the
+delayed activity signal (more delayed activity -> faster deactivation). The
+kernels are normalized (sum = 1), so the control gain is part of the R10 rate
+function rather than the field definition. {tau_j} are quenched source-site
+delays.
 
 A van Kampen system-size expansion in Omega = K gives, at order K, the
 deterministic lattice delay-differential equation
@@ -34,28 +35,26 @@ dispersion relation is
     F(s) = s + A - B Lhat(k) + C Khat(k) L_P(s) = 0,     L_P(s) = E_tau[e^{-s tau}],
     A = R01* + R10*,   B = (1-phi*) R01'(phi*),   C = phi* R10'(phi*),
 
-with phi* the uniform fixed point of (MF). This dispersion -- and everything
-derived from it (Hopf point, 1/2 law, closure boundary delta* ~ (NK)^{-1/2},
-annealed edge, front class) -- depends on the model ONLY through phi* and the
-derivatives of R01, R10. That is the sense in which the validity map is
-transferable; the three presets below instantiate it.
+with phi* the uniform fixed point of (MF). For fixed spatial kernels and delay
+law, this dispersion determines linear stability, relaxation modes, and Gaussian
+response spectra from phi* and the first derivatives of R01 and R10. Nonlinear
+Hopf saturation requires additional rate information and is not a consequence
+of the linear dispersion alone.
 
 ----------------------------------------------------------------------------
 The three presets
 ----------------------------------------------------------------------------
 M1  NTIDE (econophysics)        : linear excitatory imitation + logistic
-                                  delayed nonlocal inhibition.  Bistable/PUSHED.
+                                  delayed nonlocal inhibition.
 M2  Neural field (Wilson-Cowan) : nonlinear *recurrent* excitatory gain +
-                                  delayed lateral inhibition.   Bistable/PUSHED.
-M3  Contagion (Fisher-KPP)      : no spontaneous activation (empty state
-                                  linearly unstable) + delayed nonlocal
-                                  inhibition.                   PULLED front.
+                                  delayed lateral inhibition.
+M3  Contagion                   : no spontaneous activation (empty state
+                                  absorbing) + delayed nonlocal inhibition.
 
 All three share the long-range inhibitory kernel Ktil(r) = 1/(1+kappa r) (so
 Khat(0)=1 is dominant and the global activity phibar is the order parameter) and
 a nearest-neighbour excitatory window (the diffusive term). They differ in their
-rate functions, and therefore in phi*, A, B, C, the Hopf point, and the front
-universality class.
+rate functions, and therefore in phi*, A, B, C, and the Hopf point.
 """
 
 from __future__ import annotations
@@ -86,9 +85,13 @@ def _sig3(x, theta, w):
 
 @dataclass
 class Model:
-    """A scalar agent model = (rate functions R01, R10 + derivatives) + (kernels,
-    delays, lattice). Derivatives are supplied analytically so the dispersion and
-    the cubic Hopf coefficient are exact (no finite-difference noise)."""
+    """Rate functions and geometry for one scalar delayed agent model.
+
+    First through third derivatives are supplied analytically. The first
+    derivatives determine the linear dispersion. Higher derivatives are retained
+    for independent nonlinear analyses; this package does not infer a cubic Hopf
+    coefficient from the linear dispersion.
+    """
     name: str
 
     # rate functions of a SCALAR signal and their 1st-3rd derivatives
@@ -180,8 +183,7 @@ def sample_delays(m: Model, rng: np.random.Generator) -> np.ndarray:
     return np.clip(tau, m.dt, m.tau_max)
 
 def local_average(x: np.ndarray, radius: int) -> np.ndarray:
-    """Exact normalised window average (np.roll, not FFT, so exact zeros stay exact
-    -- essential for clean pulled-front measurements)."""
+    """Direct normalized window average using periodic shifts."""
     R = max(int(radius), 1)
     acc = np.zeros_like(x, dtype=np.float64)
     for o in range(1, R + 1):
@@ -196,7 +198,7 @@ def local_average(x: np.ndarray, radius: int) -> np.ndarray:
 
 def ntide(beta1: float = 0.0, **over) -> Model:
     """M1 -- NTIDE (econophysics).  R01 = a0 + a1 m  (linear excitatory imitation);
-    R10 = b0 + b1 H((I-theta)/w)  (logistic delayed nonlocal inhibition).  PUSHED."""
+    R10 = b0 + b1 H((I-theta)/w)  (logistic delayed nonlocal inhibition)."""
     a0, a1 = 0.05, 2.0
     b0, theta, w = 0.30, 0.50, 0.08
     th, ww = theta, w
@@ -220,7 +222,7 @@ def neuralfield(beta1: float = 0.0, **over) -> Model:
     """M2 -- stochastic neural field (Wilson-Cowan type).  Recurrent excitation
     through a *nonlinear* gain, R01 = a0 + a1 G((m-the)/we); delayed lateral
     inhibition R10 = b0 + b1 H((I-thi)/wi).  Active fraction of K neurons per
-    site.  PUSHED.  Distinct phi*, A/B/C, Hopf point from M1."""
+    site.  Distinct phi*, A/B/C, Hopf point from M1."""
     a0, a1, the, we = 0.10, 1.40, 0.40, 0.20
     b0, thi, wi = 0.20, 0.50, 0.10
     d = dict(
@@ -240,12 +242,10 @@ def neuralfield(beta1: float = 0.0, **over) -> Model:
 
 
 def contagion(beta1: float = 0.0, **over) -> Model:
-    """M3 -- delayed nonlocal contagion (Fisher-KPP type).  NO spontaneous
-    activation (a0 = 0): the empty state phi=0 is linearly unstable when the
-    transmission gain exceeds the baseline withdrawal, so invasion fronts are
-    PULLED (Brunet-Derrida 1/ln^2 K).  Delayed nonlocal inhibition still drives a
-    bulk delay-Hopf at the active fixed point."""
-    a1 = 1.00                      # transmission gain (a0 = 0 -> pulled)
+    """M3 -- delayed nonlocal contagion.  With no spontaneous activation,
+    phi=0 is absorbing in the finite process.  Delayed nonlocal inhibition
+    drives a bulk delay-Hopf on the active deterministic branch."""
+    a1 = 1.00
     b0, theta, w = 0.30, 0.50, 0.10
     d = dict(
         name="Contagion",

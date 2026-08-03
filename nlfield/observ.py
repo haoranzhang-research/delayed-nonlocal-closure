@@ -69,37 +69,3 @@ def oscillation_amplitude(times, activity, transient_frac=0.5):
     if x.size < 8:
         return np.nan
     return float(0.5 * (np.percentile(x, 95) - np.percentile(x, 5)))
-
-
-# --------------------------------------------------------------------- fronts
-
-def front_speed_from_mass(times, field, dx, n_fronts=2, fit_window=(0.2, 0.85),
-                          saturation=0.7):
-    """Front speed from the growth of total active mass on a ring. A localized
-    seed emits n_fronts counter-propagating fronts: M(t) ~ M0 + n_fronts*phi_bulk*c*t."""
-    T, N = field.shape
-    M = field.sum(axis=1) * dx
-    t0, t1 = fit_window[0] * times[-1], fit_window[1] * times[-1]
-    bulk_t = np.full(T, np.nan)
-    for t in range(T):
-        hi = field[t] > 0.5 * max(field[t].max(), 1e-12)
-        if hi.sum() >= 3:
-            bulk_t[t] = field[t, hi].mean()
-    fm = (times >= t0) & (times <= t1) & np.isfinite(bulk_t)
-    if fm.sum() < 5:
-        return np.nan, np.nan
-    bulk = np.nanmedian(bulk_t[fm])
-    if not np.isfinite(bulk) or bulk <= 0:
-        return np.nan, np.nan
-    fm &= M < saturation * N * dx * bulk
-    if fm.sum() < 5:
-        return np.nan, np.nan
-    t, x = times[fm], M[fm] / (n_fronts * bulk)
-    A = np.vstack([t, np.ones_like(t)]).T
-    coef, res, *_ = np.linalg.lstsq(A, x, rcond=None)
-    n = len(t)
-    if n > 2 and res.size:
-        s2 = res[0] / (n - 2)
-        cov = s2 * np.linalg.inv(A.T @ A)
-        return float(coef[0]), float(np.sqrt(cov[0, 0]))
-    return float(coef[0]), np.nan

@@ -1,9 +1,11 @@
-"""Stochastic agent simulator (synchronous tau-leaping with a delay ring buffer)
+"""Stochastic agent simulator (synchronous hazard-based tau-leaping with a delay ring buffer)
 and its mean-field DDE integrator, both for the general scalar model.
 
 Each site holds K binary agents; all K agents at a site see the same local
-excitatory signal m_i and the same delayed nonlocal inhibitory signal I_i, so the
-per-step flip counts are exact Binomial draws. K=1 is the original binary model;
+excitatory signal m_i and the same delayed nonlocal inhibitory signal I_i. Rates
+are held fixed over one step and converted to event probabilities with the exact
+constant-hazard formula ``1-exp(-r dt)``; the time discretization remains a
+tau-leap approximation and is checked by step-size sensitivity. K=1 is the original binary model;
 K -> inf recovers the mean-field lattice DDE. The agent and mean-field integrators
 share the lattice, kernels, and (quenched) delay realisation, so any discrepancy
 measures *closure* error, not model mismatch.
@@ -30,14 +32,12 @@ class AgentSimulator:
         self._cols = np.arange(m.N)
         self.reset()
 
-    def reset(self, init="uniform", level=0.6, front_width=10):
+    def reset(self, init="uniform", level=0.6):
         m = self.m; K = m.K
         if isinstance(init, np.ndarray):
             n0 = np.clip(np.rint(init * K), 0, K).astype(np.int32)
         elif init == "uniform":
             n0 = self.rng.binomial(K, level, size=m.N).astype(np.int32)
-        elif init == "front":
-            n0 = np.zeros(m.N, dtype=np.int32); n0[:front_width] = K
         elif init == "empty":
             n0 = np.zeros(m.N, dtype=np.int32)
         else:
@@ -114,14 +114,12 @@ class MeanFieldSimulator:
         self._cols = np.arange(m.N)
         self.reset()
 
-    def reset(self, init="uniform", level=0.6, front_width=10):
+    def reset(self, init="uniform", level=0.6):
         m = self.m
         if isinstance(init, np.ndarray):
             phi0 = init.astype(np.float64)
         elif init == "uniform":
             phi0 = np.full(m.N, level)
-        elif init == "front":
-            phi0 = np.zeros(m.N); phi0[:front_width] = 1.0
         elif init == "empty":
             phi0 = np.zeros(m.N)
         else:

@@ -1,5 +1,5 @@
-"""Linear stability, dispersion relation, Hopf point and supercriticality for the
-general scalar model defined in nlfield.model.
+"""Linear stability, dispersion relation, Hopf point and Gaussian spectra for
+the general scalar model defined in :mod:`nlfield.model`.
 
 Everything is written in terms of phi* and the derivatives R01', R01'', ... ,
 R10', ... supplied by the Model, so the SAME code serves all three presets.
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import numpy as np
 from scipy.optimize import brentq
+from scipy.special import lambertw
 
 from .model import Model, make_kernel, make_local_kernel
 
@@ -132,18 +133,29 @@ def reduced_scalar_coeffs(m: Model, phi_star: float | None = None) -> dict:
                 Faaa=Faaa, Faab=Faab, Fabb=Fabb, Fbbb=Fbbb)
 
 
-def _scalar_root(L0, L1, tau, s0=0.0 + 0.5j) -> complex:
-    s = complex(s0)
-    for _ in range(400):
-        F = s - L0 - L1 * np.exp(-s * tau)
-        dF = 1.0 + L1 * tau * np.exp(-s * tau)
-        step = F / dF
-        if abs(step) > 1.0:
-            step *= 1.0 / abs(step)
-        s = s - step
-        if abs(step) < 1e-13:
-            break
-    return s
+def scalar_characteristic_roots(L0, L1, tau, n_branches=40) -> np.ndarray:
+    """Characteristic roots of ``s = L0 + L1 exp(-s tau)``.
+
+    For a single discrete delay the roots are available on the branches of the
+    Lambert W function.  Enumerating symmetric branches avoids the initial-guess
+    dependence of a single Newton solve and makes the selected spectral abscissa
+    auditable.
+    """
+    if tau <= 0:
+        return np.asarray([complex(L0 + L1)])
+    z = complex(L1 * tau * np.exp(-L0 * tau))
+    branches = np.arange(-int(n_branches), int(n_branches) + 1)
+    return np.asarray([complex(L0 + lambertw(z, int(k)) / tau) for k in branches])
+
+
+def _scalar_root(L0, L1, tau, s0=None) -> complex:
+    """Return the root with largest real part for a single discrete delay.
+
+    ``s0`` is accepted for compatibility with the first public code release but
+    is deliberately ignored; branch enumeration is deterministic.
+    """
+    roots = scalar_characteristic_roots(L0, L1, tau)
+    return roots[int(np.argmax(roots.real))]
 
 
 # --------------------------------------------------------------------- Hopf locator
@@ -180,33 +192,6 @@ def hopf_point(make, lo=0.3, hi=2.5, tau=None) -> dict:
                 L0=c["L0"], L1=c["L1"], tau=tau, s_star=s, coeffs=c)
 
 
-# --------------------------------------------------------------------- supercriticality (HKW)
-
-def cubic_g(coeffs: dict, omega: float, tau: float) -> dict:
-    """Stuart-Landau cubic coefficient via Hassard-Kazarinoff-Wan reduction of the
-    scalar single-delay DDE. g = -Re(c1) > 0  <=>  supercritical Hopf.
-
-    Generalised from the validated NTIDE routine (which reproduces g=+1.017) by
-    including the Faaa, Faab cubic terms required when R01 is nonlinear (M2)."""
-    L1 = coeffs["L1"]
-    Faa, Fab, Fbb = coeffs["Faa"], coeffs["Fab"], coeffs["Fbb"]
-    Faaa, Faab, Fabb, Fbbb = coeffs["Faaa"], coeffs["Faab"], coeffs["Fabb"], coeffs["Fbbb"]
-    E = np.exp(-1j * omega * tau)
-    M = 1.0 + L1 * tau * E            # delay-dressing / normalisation
-
-    g20 = (0.5 * Faa + Fab * E + 0.5 * Fbb * E**2) / M
-    g11 = (Faa + Fab * (E + np.conj(E)) + Fbb * abs(E)**2) / M
-    g02 = (0.5 * Faa + Fab * np.conj(E) + 0.5 * Fbb * np.conj(E)**2) / M
-    g21 = (0.5 * Faaa
-           + 0.5 * Faab * (np.conj(E) + 2 * E)
-           + 0.5 * Fabb * (E**2 + 2 * abs(E)**2)
-           + 0.5 * Fbbb * E * abs(E)**2) / M
-
-    c1 = (1j / (2 * omega)) * (g20 * g11 - 2 * abs(g11)**2 - (1 / 3) * abs(g02)**2) + 0.5 * g21
-    g = -float(c1.real)
-    return dict(c1=c1, g=g, supercritical=bool(g > 0), M=M)
-
-
 # --------------------------------------------------------------------- noise intensity
 
 def nu_star(m: Model, phi_star: float | None = None) -> float:
@@ -217,21 +202,45 @@ def gamma_noise(m: Model, N: int, K: int, phi_star: float | None = None) -> floa
     return 2.0 * nu_star(m, phi_star) / (N * K)
 
 
-def clin_spectral(m: Model, phi_star: float | None = None,
-                  w_max: float = 400.0, n_w: int = 400001) -> float:
-    """Continuum (large-occupancy) finite-size prefactor
-        C_lin = delta * Var(xi)
-    of the homogeneous-mode delayed Langevin equation
-        xi'(t) = -a xi(t) - b xi(t-tau) + eta,   <eta(t) eta(t')> = D delta(t-t'),
-    with a = A - B*Lhat(0), b = C*Khat(0), D = 2 nu*, evaluated by the exact
-    stationary-variance spectral integral
+def hopf_variance_residue(make) -> dict:
+    """Near-threshold variance residue of the homogeneous Gaussian mode.
 
-        Var(xi) = (D / 2pi) * \\int dw / |i w + a + b e^{-i w tau}|^2 .
+    For a simple Hopf pair of
 
-    The zero-delay limit (tau=0) is Var(xi) = D/(2 delta), giving the BARE value
-    C_lin = D/2 = nu*; a finite delay renormalises it by a member-dependent O(1)
-    factor.  This routine returns the delay-renormalised value, which matches the
-    measured large-NK plateau of C_lin (E2) to ~1%.
+    ``F(s) = s - L0 - L1 exp(-s tau)``,
+
+    the two resonant Lorentzians give
+
+    ``Var(xi) ~ C0/delta`` with ``C0 = D/|F'(i omega)|**2``.
+
+    This analytic residue avoids numerical under-resolution of an increasingly
+    narrow spectral peak as ``delta -> 0+``.
+    """
+    h = hopf_point(make)
+    m = make(h["beta1"])
+    D = 2.0 * nu_star(m, h["phi_star"])
+    E = np.exp(-1j * h["omega"] * h["tau"])
+    derivative = 1.0 + h["L1"] * h["tau"] * E
+    C0 = float(D / abs(derivative) ** 2)
+    return dict(C0=C0, derivative=derivative, noise_strength=D, **h)
+
+
+def linear_spectral_moments(m: Model, phi_star: float | None = None,
+                            lag: float = 0.0, w_max: float = 400.0,
+                            n_w: int = 400001) -> dict:
+    """Gaussian variance and normalized autocorrelation of the global mode.
+
+    The homogeneous linear-noise equation is
+
+    ``xi'(t) = -a xi(t) - b xi(t-tau) + eta(t)``
+
+    with ``<eta(t) eta(t')> = D delta(t-t')``.  The returned ``var_xi`` is
+    the spectral integral for the order-one fluctuation coordinate.  Therefore
+    ``Var(phibar) = var_xi/(N K)`` within the linear-noise approximation.  The
+    optional normalized autocorrelation at ``lag`` is independent of ``N K``.
+
+    ``C_lin = delta * var_xi`` is returned as a convenient residue.  It is not
+    assumed constant away from threshold.
     """
     _trapz = np.trapezoid if hasattr(np, "trapezoid") else np.trapz
     ps = steady_state(m) if phi_star is None else phi_star
@@ -241,8 +250,59 @@ def clin_spectral(m: Model, phi_star: float | None = None,
     a = A - B * Lhat; b = C * Khat
     tau = float(m.tau_mean)
     D = 2.0 * nu_star(m, ps)
-    delta = -dominant_root(m, 0, ps, np.full(m.N, tau)).real
-    w = np.linspace(-w_max, w_max, n_w)
+    root = dominant_root(m, 0, ps, np.full(m.N, tau))
+    delta = -float(root.real)
+    w = np.linspace(-w_max, w_max, int(n_w))
     denom = np.abs(1j * w + a + b * np.exp(-1j * w * tau)) ** 2
-    var_xi = D * _trapz(1.0 / denom, w) / (2.0 * np.pi)
-    return float(var_xi * delta)
+    spectrum = D / denom
+    var_xi = float(_trapz(spectrum, w) / (2.0 * np.pi))
+    if lag == 0:
+        acf = 1.0
+    else:
+        cov_lag = float(_trapz(spectrum * np.cos(w * lag), w) / (2.0 * np.pi))
+        acf = cov_lag / var_xi
+    return dict(var_xi=var_xi, C_lin=delta * var_xi, delta=delta,
+                acf=float(acf), s_star=root, noise_strength=D)
+
+
+def clin_spectral(m: Model, phi_star: float | None = None,
+                  w_max: float = 400.0, n_w: int = 400001) -> float:
+    """Return ``delta * Var(xi)`` from the Gaussian spectral integral.
+
+    The representation
+
+    ``Var(phibar) = C_lin(delta)/(N K delta)``
+
+    is exact within the linearized delayed Langevin model.  A pure
+    ``delta**-1`` law is only a near-threshold asymptotic statement when
+    ``C_lin(delta)`` has a finite nonzero limit.
+    of the homogeneous-mode delayed Langevin equation
+        xi'(t) = -a xi(t) - b xi(t-tau) + eta,   <eta(t) eta(t')> = D delta(t-t'),
+    with a = A - B*Lhat(0), b = C*Khat(0), D = 2 nu*, evaluated by the exact
+    stationary-variance spectral integral
+
+        Var(xi) = (D / 2pi) * \\int dw / |i w + a + b e^{-i w tau}|^2 .
+
+    The zero-delay limit is ``C_lin = D/2``.  A finite delay changes the residue
+    through the full response spectrum.
+    """
+    return float(linear_spectral_moments(
+        m, phi_star=phi_star, w_max=w_max, n_w=n_w
+    )["C_lin"])
+
+
+def linear_variance_global(m: Model, phi_star: float | None = None,
+                           w_max: float = 400.0, n_w: int = 400001) -> float:
+    """Predicted stationary variance of the lattice-average activity."""
+    moments = linear_spectral_moments(
+        m, phi_star=phi_star, w_max=w_max, n_w=n_w
+    )
+    return float(moments["var_xi"] / (m.N * m.K))
+
+
+def linear_acf(m: Model, lag: float, phi_star: float | None = None,
+               w_max: float = 400.0, n_w: int = 400001) -> float:
+    """Predicted normalized autocorrelation of the global Gaussian mode."""
+    return float(linear_spectral_moments(
+        m, phi_star=phi_star, lag=lag, w_max=w_max, n_w=n_w
+    )["acf"])
